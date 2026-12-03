@@ -174,7 +174,8 @@ class Badge
         return $this->db->fetchAll(
             'SELECT u.id, u.username, u.avatar,
                     COUNT(rp.book_id) AS books_read,
-                    SUM(CASE WHEN rp.percent >= 100 THEN 1 ELSE 0 END) AS finishes
+                    SUM(CASE WHEN rp.percent >= 100 THEN 1 ELSE 0 END) AS finishes,
+                    (SELECT COUNT(*) FROM user_badges ub WHERE ub.user_id = u.id) AS badge_count
              FROM users u
              LEFT JOIN reading_progress rp ON rp.user_id = u.id
              WHERE u.role = \'reader\'

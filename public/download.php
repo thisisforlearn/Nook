@@ -1,33 +1,45 @@
 <?php
 // public/download.php - Serve a book file for download / inline viewing
+// Only serves books by ID (never raw file paths). Access control:
+//  - Public books: anyone can download
+//  - Non-public books: only the uploader or an admin
 require __DIR__ . '/bootstrap.php';
 
 $id = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
-$file = $_GET['file'] ?? '';
-
-$book = null;
-$real = null;
-if ($id) {
-    $book = book()->find($id);
-    if ($book) {
-        $real = realpath($book['file_path']);
-    }
-} elseif ($file) {
-    $real = realpath($file);
-    $allowed = realpath(__DIR__ . '/books/uploads');
-    if (!$real || !$allowed || strpos($real, $allowed . DIRECTORY_SEPARATOR) !== 0) {
-        http_response_code(403);
-        exit('Forbidden');
-    }
-    $book = book()->db->fetch('SELECT * FROM books WHERE file_path = ?', [$real]);
+if (!$id) {
+    http_response_code(400);
+    exit('Missing book id.');
 }
 
-if (!$book || !$real || !file_exists($real)) {
+$book = db()->fetch('SELECT * FROM books WHERE id = ?', [$id]);
+if (!$book) {
+    http_response_code(404);
+    exit('Book not found.');
+}
+
+// Authorization: public books are open; others require ownership or admin.
+$isPublic = (int) $book['is_public'] === 1;
+$isOwner = auth()->isLoggedIn() && (int) $book['uploader_id'] === auth()->userId();
+$isAdmin = auth()->isLoggedIn() && auth()->isAdmin();
+if (!$isPublic && !$isOwner && !$isAdmin) {
+    http_response_code(403);
+    exit('You do not have access to this book.');
+}
+
+$real = realpath($book['file_path']);
+if (!$real || !file_exists($real)) {
     http_response_code(404);
     exit('File not found.');
 }
 
-book()->incrementDownloads((int) $book['id']);
+// Security: ensure the resolved path is under the uploads directory.
+$allowed = realpath(__DIR__ . '/books/uploads') ?: __DIR__ . '/books/uploads';
+$realNorm = str_replace('\\', '/', $real);
+$allowedNorm = rtrim(str_replace('\\', '/', $allowed), '/');
+if (!str_starts_with($realNorm, $allowedNorm . '/') && $realNorm !== $allowedNorm) {
+    http_response_code(403);
+    exit('Forbidden file.');
+}
 
 $mime = match (strtolower($book['file_type'])) {
     'pdf' => 'application/pdf',
@@ -43,4 +55,7 @@ header('Content-Disposition: inline; filename="' . basename($real) . '"');
 header('Accept-Ranges: bytes');
 header('Cache-Control: public, max-age=31536000');
 readfile($real);
+
+// Increment download count only after the file has been streamed.
+book()->incrementDownloads((int) $book['id']);
 exit;

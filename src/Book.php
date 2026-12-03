@@ -58,23 +58,50 @@ class Book
     {
         $allowed = ['pdf', 'epub', 'txt'];
         $coverAllowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+        $coverMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
-        $coverTheme = $meta['cover_theme'] ?? 'default';
-        $coverThemes = ['default', 'fiction', 'nonfiction', 'poetry', 'scifi', 'mystery'];
-        if (!in_array($coverTheme, $coverThemes, true)) {
-            $coverTheme = 'default';
+        // Check upload error FIRST — before reading size/name/extension.
+        if ($fileData['error'] !== UPLOAD_ERR_OK) {
+            $messages = [
+                UPLOAD_ERR_INI_SIZE => 'File exceeds PHP upload_max_filesize.',
+                UPLOAD_ERR_FORM_SIZE => 'File exceeds HTML form max size.',
+                UPLOAD_ERR_PARTIAL => 'File was only partially uploaded.',
+                UPLOAD_ERR_NO_FILE => 'No file was uploaded.',
+                UPLOAD_ERR_NO_TMP_DIR => 'Missing temporary folder.',
+                UPLOAD_ERR_CANT_WRITE => 'Failed to write file to disk.',
+                UPLOAD_ERR_EXTENSION => 'PHP extension blocked the upload.',
+            ];
+            throw new InvalidArgumentException($messages[$fileData['error']] ?? 'Upload failed with error code ' . (int) $fileData['error']);
         }
+
         $ext = strtolower(pathinfo($fileData['name'], PATHINFO_EXTENSION));
         if (!in_array($ext, $allowed, true)) {
             throw new InvalidArgumentException('Only PDF, EPUB and TXT files are allowed.');
         }
 
-        $maxBytes = (int) Config::get('MAX_UPLOAD_MB', 50) * 1024 * 1024;
-        if ($fileData['size'] > $maxBytes) {
-            throw new InvalidArgumentException('File is too large (max ' . Config::get('MAX_UPLOAD_MB', 50) . ' MB).');
+        // MIME-type validation using finfo (magic bytes), not just extension.
+        // Gracefully skip if fileinfo extension is not available.
+        $finfo = null;
+        $mimeOk = true;
+        if (function_exists('finfo_file')) {
+            $finfo = new \finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($fileData['tmp_name']);
+            $allowedMimes = [
+                'pdf' => 'application/pdf',
+                'epub' => 'application/epub+zip',
+                'txt' => 'text/plain',
+            ];
+            if (!isset($allowedMimes[$ext]) || strpos($mime, $allowedMimes[$ext]) === false) {
+                throw new InvalidArgumentException('File type does not match its extension.');
+            }
         }
-        if ($fileData['error'] !== UPLOAD_ERR_OK) {
-            throw new RuntimeException('Upload failed with error code ' . (int) $fileData['error']);
+
+        $maxBytes = (int) Config::get('MAX_UPLOAD_MB', 50) * 1024 * 1024;
+        $phpMax = $this->parseIniSize(ini_get('upload_max_filesize'));
+        $postMax = $this->parseIniSize(ini_get('post_max_size'));
+        $effectiveMax = min($maxBytes, $phpMax, $postMax);
+        if ($fileData['size'] > $effectiveMax) {
+            throw new InvalidArgumentException('File is too large (max ' . floor($effectiveMax / 1024 / 1024) . ' MB).');
         }
 
         $fileType = match ($ext) {
@@ -88,10 +115,10 @@ class Book
         $uploadDir = 'public/books/uploads';
         $coverDir = 'public/books/covers';
         if (!is_dir($uploadDir)) {
-            @mkdir($uploadDir, 0777, true);
+            mkdir($uploadDir, 0755, true);
         }
         if (!is_dir($coverDir)) {
-            @mkdir($coverDir, 0777, true);
+            mkdir($coverDir, 0755, true);
         }
         $dest = $uploadDir . '/' . $fileName;
         if (!move_uploaded_file($fileData['tmp_name'], $dest)) {
@@ -103,13 +130,22 @@ class Book
 
         // User-uploaded cover image
         $coverFile = $meta['cover_file'] ?? null;
-        if ($coverFile && isset($coverFile['tmp_name']) && @$coverFile['error'] === UPLOAD_ERR_OK) {
+        if ($coverFile && isset($coverFile['tmp_name']) && $coverFile['error'] === UPLOAD_ERR_OK) {
             $coverExt = strtolower(pathinfo($coverFile['name'], PATHINFO_EXTENSION));
             if (in_array($coverExt, $coverAllowed, true)) {
-                $coverFileName = uniqid('cover_', true) . '.' . $coverExt;
-                $coverDest = $coverDir . '/' . $coverFileName;
-                if (move_uploaded_file($coverFile['tmp_name'], $coverDest)) {
-                    $cover = $coverDest;
+                $coverMimeOk = true;
+                if ($finfo !== null) {
+                    $coverMime = $finfo->file($coverFile['tmp_name']);
+                    if (!in_array($coverMime, $coverMimes, true)) {
+                        $coverMimeOk = false;
+                    }
+                }
+                if ($coverMimeOk) {
+                    $coverFileName = uniqid('cover_', true) . '.' . $coverExt;
+                    $coverDest = $coverDir . '/' . $coverFileName;
+                    if (move_uploaded_file($coverFile['tmp_name'], $coverDest)) {
+                        $cover = $coverDest;
+                    }
                 }
             }
         }
@@ -117,11 +153,16 @@ class Book
         // Extract cover from EPUB if no custom cover
         if (!$cover && $ext === 'epub') {
             $epubCover = Reader::extractCover($dest);
-            if ($epubCover && !copy($epubCover, $coverDir . '/' . $fileName . '.jpg')) {
-                $epubCover = null;
+            if ($epubCover) {
+                $coverDest = $coverDir . '/' . $fileName . '.jpg';
+                if (!copy($epubCover, $coverDest)) {
+                    $epubCover = null;
+                }
             }
-            @unlink($epubCover);
-            $cover = $epubCover;
+            if ($epubCover) {
+                @unlink($epubCover);
+                $cover = $coverDest;
+            }
         }
 
         // Fall back to theme SVG
@@ -191,5 +232,19 @@ class Book
     public function search(string $query): array
     {
         return $this->all(null, $query);
+    }
+
+    // Parse PHP ini size strings like "2M", "1G", "512K" into bytes.
+    private function parseIniSize(string $size): int
+    {
+        $size = trim($size);
+        $last = strtolower($size[strlen($size) - 1]);
+        $val = (int) $size;
+        switch ($last) {
+            case 'g': $val *= 1024;
+            case 'm': $val *= 1024;
+            case 'k': $val *= 1024;
+        }
+        return $val;
     }
 }

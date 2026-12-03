@@ -64,7 +64,7 @@ require __DIR__ . '/layout/header.php';
           <h3 class="book-title"><?= h($b['title']) ?></h3>
           <div class="book-meta">
             <span class="tag"><?= strtoupper(h($b['file_type'])) ?></span>
-            <span class="tag"><?= number_format($b['download_count']) ?> dl</span>
+            <span class="tag"><?= number_format((int) $b['download_count']) ?> dl</span>
           </div>
         </a>
       <?php endforeach; ?>

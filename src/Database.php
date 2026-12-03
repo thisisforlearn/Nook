@@ -19,9 +19,15 @@ class Database
         }
 
         $dbPath = Config::get('DB_PATH', 'data/nook.sqlite3');
+        // Resolve relative paths from the project root (parent of public/).
+        if (!str_contains($dbPath, ':') && !str_starts_with($dbPath, '/') && !str_starts_with($dbPath, '\\')) {
+            $dbPath = __DIR__ . '/../../' . $dbPath;
+        }
         $dir = dirname($dbPath);
         if ($dir !== '' && $dir !== '.' && !is_dir($dir)) {
-            @mkdir($dir, 0777, true);
+            if (!mkdir($dir, 0755, true) && !is_dir($dir)) {
+                throw new \RuntimeException("Cannot create data directory: $dir");
+            }
         }
 
         $dsn = 'sqlite:' . $dbPath;

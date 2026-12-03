@@ -20,7 +20,14 @@ spl_autoload_register(function (string $class): void {
     }
 });
 
+// Load config: real environment variables take precedence over .env file.
 \Nook\Config::load(__DIR__ . '/../.env');
+
+// Respect real env vars first, then fall back to .env values.
+$envUsername = getenv('ADMIN_USERNAME') ?: ($_ENV['ADMIN_USERNAME'] ?? null) ?: ($_SERVER['ADMIN_USERNAME'] ?? null);
+$envPassword = getenv('ADMIN_PASSWORD') ?: ($_ENV['ADMIN_PASSWORD'] ?? null) ?: ($_SERVER['ADMIN_PASSWORD'] ?? null);
+$adminUsername = $envUsername ?: \Nook\Config::string('ADMIN_USERNAME', '');
+$adminPassword = $envPassword ?: \Nook\Config::string('ADMIN_PASSWORD', '');
 
 $database = new \Nook\Database();
 
@@ -39,16 +46,24 @@ if (file_exists($schemaFile) && !$database->fetch("SELECT name FROM sqlite_maste
     }
     $sql = implode("\n", $lines);
     $statements = array_map('trim', explode(';', $sql));
+    $initFailed = false;
     foreach ($statements as $stmt) {
         if ($stmt !== '') {
             try {
                 $database->query($stmt);
             } catch (\Throwable $e) {
-                // Non-fatal during auto-init; table may already exist.
+                error_log('Nook schema init error: ' . $e->getMessage());
+                $initFailed = true;
             }
         }
     }
+    if ($initFailed) {
+        http_response_code(500);
+        echo 'Nook database initialization failed. Check server logs.';
+        exit;
+    }
 }
+
 $auth = new \Nook\Auth($database);
 $badge = new \Nook\Badge($database, $auth);
 $book = new \Nook\Book($database, $badge, $auth);
@@ -66,18 +81,23 @@ function auth(): \Nook\Auth { return app('auth'); }
 function book(): \Nook\Book { return app('book'); }
 function badge(): \Nook\Badge { return app('badge'); }
 
-// Seed badge catalog on first request
+// Seed badge catalog only if empty (avoids 8 queries on every request).
 badge()->seedCatalog();
 
-// Admin bootstrap account (created once)
-$adminUser = $database->fetch('SELECT id FROM users WHERE username = ?', [\Nook\Config::string('ADMIN_USERNAME', 'vaibhav')]);
-if (!$adminUser) {
-    $adminId = $auth->register(
-        \Nook\Config::string('ADMIN_USERNAME', 'vaibhav'),
-        'vaibhav@nook.local',
-        \Nook\Config::string('ADMIN_PASSWORD', 'thisisforbooks1234db')
-    );
-    $database->update('users', ['role' => 'admin', 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$adminId]);
+// Admin bootstrap account (created once, only if credentials are explicitly configured).
+// Never auto-create with default credentials — that is a security backdoor.
+if ($adminUsername && $adminPassword) {
+    $adminUser = $database->fetch('SELECT id FROM users WHERE username = ?', [$adminUsername]);
+    if (!$adminUser) {
+        $adminId = $auth->register(
+            $adminUsername,
+            'vaibhav@nook.local',
+            $adminPassword
+        );
+        $database->update('users', ['role' => 'admin', 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$adminId]);
+    } elseif ($database->fetch('SELECT role FROM users WHERE id = ?', [$adminUser['id']])['role'] !== 'admin') {
+        $database->update('users', ['role' => 'admin', 'updated_at' => date('Y-m-d H:i:s')], 'id = ?', [$adminUser['id']]);
+    }
 }
 
 define('APP_NAME', \Nook\Config::string('APP_NAME', 'Nook'));

@@ -20,7 +20,7 @@ require __DIR__ . '/layout/header.php';
           <td><?= h($r['username']) ?></td>
           <td><?= (int) ($r['books_read'] ?? 0) ?></td>
           <td><?= (int) ($r['finishes'] ?? 0) ?></td>
-          <td><?= count(badge()->userBadges((int) $r['id'])) ?></td>
+          <td><?= (int) ($r['badge_count'] ?? 0) ?></td>
         </tr>
       <?php endforeach; ?>
       <?php if (empty($rows)): ?>

@@ -19,6 +19,18 @@ if (!$book) {
     return;
 }
 
+// Authorization: public books are open; others require ownership or admin.
+$isPublic = (int) $book['is_public'] === 1;
+$isOwner = auth()->isLoggedIn() && (int) $book['uploader_id'] === auth()->userId();
+$isAdmin = auth()->isLoggedIn() && auth()->isAdmin();
+if (!$isPublic && !$isOwner && !$isAdmin) {
+    http_response_code(403);
+    require __DIR__ . '/layout/header.php';
+    echo '<div class="form-card"><h2>Access denied</h2><p>You do not have access to this book.</p><p><a href="' . BASE_URL . '/index.php">Return to library</a></p></div>';
+    require __DIR__ . '/layout/footer.php';
+    return;
+}
+
 $progress = null;
 if (auth()->isLoggedIn()) {
     $progress = badge()->progress(auth()->userId(), (int) $book['id']);
@@ -38,7 +50,7 @@ require __DIR__ . '/layout/header.php';
 
     <?php if ($book['file_type'] === 'pdf'): ?>
       <div class="reader-content">
-        <iframe class="pdf-frame" src="<?= BASE_URL ?>/reader/pdf.php?file=<?= urlencode($book['file_path']) ?>&amp;book=<?= (int) $book['id'] ?>" title="PDF reader"></iframe>
+        <iframe class="pdf-frame" src="<?= BASE_URL ?>/reader/pdf.php?book=<?= (int) $book['id'] ?>" title="PDF reader"></iframe>
       </div>
     <?php elseif ($book['file_type'] === 'epub'): ?>
       <?php
@@ -56,7 +68,7 @@ require __DIR__ . '/layout/header.php';
         <?php if ($current): ?>
           <div class="reader-page">
             <h1><?= h($current['title']) ?></h1>
-            <?= $current['body'] ?>
+            <?= h($current['body']) ?>
           </div>
           <div class="reader-footer">
             <div>

@@ -6,12 +6,6 @@ $bodyClass = 'home';
 $search = $_GET['q'] ?? '';
 $type = $_GET['type'] ?? '';
 $books = book()->all($type ?: null, $search ?: null);
-$myProgress = [];
-if (auth()->isLoggedIn()) {
-    foreach (book()->myBooks(auth()->userId()) as $b) {
-        // placeholder; progress fetched per-book in reader
-    }
-}
 require __DIR__ . '/layout/header.php';
 ?>
 <section class="hero">

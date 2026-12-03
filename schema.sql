@@ -76,5 +76,9 @@ CREATE TABLE IF NOT EXISTS user_badges (
 CREATE INDEX IF NOT EXISTS idx_books_uploader ON books(uploader_id);
 CREATE INDEX IF NOT EXISTS idx_books_type ON books(file_type);
 CREATE INDEX IF NOT EXISTS idx_books_created ON books(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_books_is_public ON books(is_public);
+CREATE INDEX IF NOT EXISTS idx_books_file_path ON books(file_path);
 CREATE INDEX IF NOT EXISTS idx_progress_user ON reading_progress(user_id);
+CREATE INDEX IF NOT EXISTS idx_progress_book ON reading_progress(book_id);
+CREATE INDEX IF NOT EXISTS idx_progress_user_percent ON reading_progress(user_id, percent);
 CREATE INDEX IF NOT EXISTS idx_user_badges_user ON user_badges(user_id);

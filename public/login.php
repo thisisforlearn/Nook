@@ -40,7 +40,6 @@ require __DIR__ . '/layout/header.php';
       <button type="submit" class="btn-primary">Sign in</button>
     </form>
     <p style="margin-top:16px;font-size:14px;color:var(--muted);">Don&rsquo;t have an account? <a href="<?= BASE_URL ?>/register.php">Join Nook</a></p>
-    <p style="font-size:12.5px;color:var(--muted);">Admin demo: username <strong>vaibhav</strong> · password <strong>thisisforbooks1234db</strong></p>
   </div>
 </section>
 <?php require __DIR__ . '/layout/footer.php'; ?>

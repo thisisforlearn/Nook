@@ -26,7 +26,10 @@ $flash = flash();
             <a href="<?= BASE_URL ?>/admin.php">Admin</a>
           <?php endif; ?>
           <a href="<?= BASE_URL ?>/upload.php" class="btn">Upload</a>
-          <a href="<?= BASE_URL ?>/logout.php" class="btn btn-secondary" style="padding:7px 14px;">Sign out</a>
+          <form action="<?= BASE_URL ?>/logout.php" method="post" style="display:inline;">
+            <input type="hidden" name="csrf_token" value="<?= csrfToken() ?>">
+            <button type="submit" class="btn btn-secondary" style="padding:7px 14px;background:none;border:none;cursor:pointer;font:inherit;color:inherit;">Sign out</button>
+          </form>
         <?php else: ?>
           <a href="<?= BASE_URL ?>/login.php">Sign in</a>
           <a href="<?= BASE_URL ?>/register.php" class="btn">Join</a>

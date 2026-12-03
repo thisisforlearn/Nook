@@ -1,17 +1,47 @@
 <?php
 // public/reader/pdf.php - PDF.js viewer proxy
-// Receives ?file= (server path) and ?book= (book id). Serves a PDF.js viewer.
-// The PDF bytes are fetched via /download.php?file=... (same origin, inline).
+// Receives ?book= (book id). Looks up the file path from the database.
+// The PDF bytes are fetched via /download.php?id=... (same origin, inline).
 
 require __DIR__ . '/../bootstrap.php';
 
-$file = $_GET['file'] ?? '';
-$bookId = filter_input(INPUT_GET, 'book', FILTER_VALIDATE_INT) ?: 0;
+$bookId = filter_input(INPUT_GET, 'book', FILTER_VALIDATE_INT);
+if (!$bookId) {
+    http_response_code(400);
+    echo 'Missing book id.';
+    return;
+}
+
+// Look up the file path from the database (secure — no raw path from URL).
+$book = db()->fetch('SELECT file_path, is_public, uploader_id FROM books WHERE id = ?', [$bookId]);
+if (!$book) {
+    http_response_code(404);
+    echo 'Book not found.';
+    return;
+}
+
+// Authorization: public books are open; others require ownership or admin.
+$isPublic = (int) $book['is_public'] === 1;
+$isOwner = auth()->isLoggedIn() && (int) $book['uploader_id'] === auth()->userId();
+$isAdmin = auth()->isLoggedIn() && auth()->isAdmin();
+if (!$isPublic && !$isOwner && !$isAdmin) {
+    http_response_code(403);
+    echo 'Access denied.';
+    return;
+}
+
+$file = $book['file_path'];
 
 // Security: only allow files under public/books/uploads
-$real = realpath($file);
-$allowed = realpath(__DIR__ . '/../books/uploads');
-if (!$real || !$allowed || strpos($real, $allowed . DIRECTORY_SEPARATOR) !== 0) {
+// realpath() can fail on Windows; fall back to direct path resolution.
+$real = realpath($file) ?: $file;
+$allowed = realpath(__DIR__ . '/../books/uploads') ?: __DIR__ . '/../books/uploads';
+
+// Normalize directory separators for comparison
+$realNorm = str_replace('\\', '/', $real);
+$allowedNorm = rtrim(str_replace('\\', '/', $allowed), '/');
+
+if (!str_starts_with($realNorm, $allowedNorm . '/') && $realNorm !== $allowedNorm) {
     http_response_code(403);
     echo 'Forbidden file.';
     return;
@@ -61,7 +91,6 @@ if (!file_exists($real)) {
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
 
-const filePath = <?= json_encode($file) ?>;
 const bookId = <?= (int) $bookId ?>;
 const canvas = document.getElementById('pdf-canvas');
 const curEl = document.getElementById('cur');
@@ -74,7 +103,7 @@ let pageRendering = false;
 let pageNumPending = null;
 
 function fetchFile() {
-  return fetch('<?= BASE_URL ?>/download.php?file=' + encodeURIComponent(filePath), {credentials: 'same-origin'});
+  return fetch('<?= BASE_URL ?>/download.php?id=' + bookId, {credentials: 'same-origin'});
 }
 
 function renderPage(num) {
