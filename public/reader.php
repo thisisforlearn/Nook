@@ -97,7 +97,9 @@ require __DIR__ . '/layout/header.php';
       <?php
       $text = '';
       $txtPath = \Nook\Book::resolveFilePath($book['file_path']);
-      if ($book['file_path'] && file_exists($txtPath)) {
+      if ($book['file_path'] && file_exists($txtPath)
+          && str_starts_with(str_replace('\\', '/', realpath($txtPath) ?: $txtPath),
+              rtrim(str_replace('\\', '/', \Nook\Book::uploadDir()), '/') . '/')) {
           // Stream at most 1 MB into memory to avoid OOM on large books.
           $handle = fopen($txtPath, 'r');
           if ($handle) {

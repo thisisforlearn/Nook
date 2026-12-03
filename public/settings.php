@@ -15,7 +15,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auth()->changePassword(auth()->userId(), $_POST['current_password'] ?? '', $_POST['new_password'] ?? '');
             $ok = 'Password changed successfully.';
         } catch (\Throwable $e) {
-            $error = $e->getMessage();
+            error_log('Nook settings error: ' . $e->getMessage());
+            $error = 'Password change failed. Please try again.';
         }
     }
 }

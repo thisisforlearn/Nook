@@ -29,7 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 flash('message', 'Book uploaded successfully.');
                 redirect(BASE_URL . '/book.php?id=' . $bookId);
             } catch (\Throwable $e) {
-                $error = $e->getMessage();
+                error_log('Nook upload error: ' . $e->getMessage());
+                $error = 'Upload failed. Please try again.';
             }
         }
     }

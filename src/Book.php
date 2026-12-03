@@ -72,6 +72,21 @@ class Book
         return is_file($path);
     }
 
+    /**
+     * Check if a user can view a book.
+     * Public books are open to everyone; non-public books require ownership or admin.
+     */
+    public function canView(int $bookId, int $userId, bool $isAdmin): bool
+    {
+        $book = $this->find($bookId);
+        if (!$book) {
+            return false;
+        }
+        return (int) $book['is_public'] === 1
+            || $isAdmin
+            || (int) $book['uploader_id'] === $userId;
+    }
+
     public function all(?string $type = null, ?string $search = null): array
     {
         $sql = 'SELECT b.*, u.username AS uploader_name
@@ -271,7 +286,7 @@ class Book
         }
         $cover = $book['cover'] ?? '';
         if (str_starts_with($cover, 'books/covers/')) {
-            $coverPath = dirname(__DIR__) . '/public/' . $cover;
+            $coverPath = dirname(__DIR__, 2) . '/data/' . $cover;
             if (file_exists($coverPath)) {
                 @unlink($coverPath);
             }

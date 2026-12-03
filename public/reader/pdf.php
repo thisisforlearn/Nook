@@ -39,11 +39,16 @@ if (!$isPublic && !$isOwner && !$isAdmin) {
 
 // Verify the actual file exists before rendering the viewer.
 $real = \Nook\Book::resolveFilePath($book['file_path'] ?? '');
-if (!file_exists($real)) {
+if (!file_exists($real)
+    || !str_starts_with(str_replace('\\', '/', realpath($real) ?: $real),
+        rtrim(str_replace('\\', '/', \Nook\Book::uploadDir()), '/') . '/')) {
     http_response_code(404);
     echo 'File not found.';
     return;
 }
+
+// Content-Security-Policy for the PDF viewer iframe.
+header("Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' https://cdnjs.cloudflare.com; frame-ancestors 'none';");
 ?>
 <!DOCTYPE html>
 <html lang="en">

@@ -69,12 +69,18 @@ class Badge
         $this->auth = $auth;
     }
 
+    private static ?bool $catalogSeeded = null;
+
     public function seedCatalog(): void
     {
+        if (self::$catalogSeeded) {
+            return;
+        }
         // Single query to find missing badges (was one query per badge on every request).
         $existing = array_column($this->db->fetchAll('SELECT slug FROM badges'), 'slug');
         $missing = array_diff(array_keys(self::CATALOG), $existing);
         if (!$missing) {
+            self::$catalogSeeded = true;
             return;
         }
         foreach ($missing as $slug) {
@@ -89,6 +95,7 @@ class Badge
                 'created_at' => date('Y-m-d H:i:s'),
             ]);
         }
+        self::$catalogSeeded = true;
     }
 
     // Check and award any newly earned badges for a user.

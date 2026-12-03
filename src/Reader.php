@@ -125,7 +125,15 @@ class Reader
                 $attrs = '';
                 if ($tag === 'img' && $child->hasAttribute('src')) {
                     $src = $child->getAttribute('src');
-                    if (str_starts_with($src, 'http://') || str_starts_with($src, 'https://') || str_starts_with($src, '/')) {
+                    $lower = strtolower($src);
+                    if (str_starts_with($lower, 'data:')
+                        || str_starts_with($lower, 'javascript:')
+                        || str_starts_with($lower, 'vbscript:')
+                        || str_starts_with($lower, 'file:')
+                        || str_starts_with($lower, 'http://')
+                        || str_starts_with($lower, 'https://')) {
+                        $attrs = '';
+                    } elseif (!str_starts_with($src, '/')) {
                         $attrs = ' src="' . htmlspecialchars($src, ENT_QUOTES, 'UTF-8') . '"';
                     }
                 }

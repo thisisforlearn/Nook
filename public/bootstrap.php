@@ -8,6 +8,10 @@ declare(strict_types=1);
 if (!ini_get('date.timezone')) {
     date_default_timezone_set('UTC');
 }
+// Never expose PHP errors to the browser.
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+error_reporting(E_ALL);
 
 require __DIR__ . '/../src/functions.php';
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {

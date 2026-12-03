@@ -72,6 +72,14 @@ CREATE TABLE IF NOT EXISTS user_badges (
     UNIQUE (user_id, badge_id)
 );
 
+-- Login attempts (rate limiting)
+CREATE TABLE IF NOT EXISTS login_attempts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL,
+    attempted_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_login_attempts_user ON login_attempts(username, attempted_at);
+
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_books_uploader ON books(uploader_id);
 CREATE INDEX IF NOT EXISTS idx_books_type ON books(file_type);

@@ -19,7 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             auth()->login($_POST['username'], $_POST['password']);
             redirect(BASE_URL . '/index.php');
         } catch (\Throwable $e) {
-            $error = $e->getMessage();
+            error_log('Nook registration error: ' . $e->getMessage());
+            $error = 'Registration failed. Please try again.';
         }
     }
 }

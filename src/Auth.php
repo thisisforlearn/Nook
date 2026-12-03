@@ -11,6 +11,9 @@ class Auth
 {
     private Database $db;
 
+    public const LOGIN_MAX_ATTEMPTS = 5;
+    public const LOGIN_LOCKOUT_SECONDS = 900;
+
     public function __construct(Database $db)
     {
         $this->db = $db;
@@ -31,24 +34,48 @@ class Auth
                 'domain' => '',
                 'secure' => $secure,
                 'httponly' => true,
-                'samesite' => 'Lax',
+                'samesite' => 'Strict',
             ]);
             session_start();
+        }
+    }
+
+    public function checkLoginRateLimit(string $username): void
+    {
+        $row = $this->db->fetch(
+            'SELECT COUNT(*) AS c, MAX(attempted_at) AS last_attempt
+             FROM login_attempts WHERE username = ?',
+            [$username]
+        );
+        if ($row && (int) $row['c'] >= self::LOGIN_MAX_ATTEMPTS) {
+            $last = strtotime($row['last_attempt'] ?? '');
+            if ($last && time() - $last < self::LOGIN_LOCKOUT_SECONDS) {
+                throw new InvalidArgumentException('Too many failed login attempts. Try again later.');
+            }
+            // Reset stale attempts
+            $this->db->delete('login_attempts', 'username = ?', [$username]);
         }
     }
 
     public function login(string $username, string $password): array
     {
         $this->ensureSessionStarted();
+        $this->checkLoginRateLimit($username);
+
         $user = $this->db->fetch(
             'SELECT * FROM users WHERE username = ?',
             [$username]
         );
 
         if (!$user || !password_verify($password, $user['password_hash'])) {
+            $this->db->insert('login_attempts', [
+                'username' => $username,
+                'attempted_at' => date('Y-m-d H:i:s'),
+            ]);
             throw new InvalidArgumentException('Invalid username or password.');
         }
 
+        $this->db->delete('login_attempts', 'username = ?', [$username]);
         $this->regenerateSession();
         $_SESSION['user_id'] = (int) $user['id'];
         $_SESSION['username'] = $user['username'];
