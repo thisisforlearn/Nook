@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="390" viewBox="0 0 260 390">
+  <defs>
+    <linearGradient id="g5" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" style="stop-color:#111827;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#3f3f46;stop-opacity:1"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="390" fill="url(#g5)"/>
+  <rect x="20" y="40" width="220" height="310" fill="none" stroke="#f59e0b" stroke-width="3" rx="8"/>
+  <circle cx="130" cy="150" r="45" fill="#f59e0b" opacity="0.15"/>
+  <path d="M 110 230 L 130 260 L 150 230 Z" fill="#f59e0b"/>
+  <rect x="125" y="260" width="10" height="40" fill="#f59e0b"/>
+  <text x="130" y="310" font-family="serif" font-size="22" fill="#f59e0b" text-anchor="middle" font-weight="bold">MYSTERY</text>
+  <text x="130" y="340" font-family="serif" font-size="12" fill="#fbbf24" text-anchor="middle">Nook</text>
+</svg>

@@ -21,6 +21,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'title' => $_POST['title'] ?? '',
                     'author' => $_POST['author'] ?? '',
                     'description' => $_POST['description'] ?? '',
+                    'cover_theme' => $_POST['cover_theme'] ?? 'default',
+                    'cover_file' => $_FILES['cover_file'] ?? null,
                 ]);
                 $earned = badge()->check(auth()->userId());
                 flash('Book uploaded successfully.');
@@ -58,6 +60,22 @@ require __DIR__ . '/layout/header.php';
       <div class="field">
         <label>File</label>
         <input type="file" name="book_file" accept=".pdf,.epub,.txt" required>
+      </div>
+      <div class="field">
+        <label>Cover image (optional)</label>
+        <input type="file" name="cover_file" accept=".jpg,.jpeg,.png,.gif,.webp">
+        <p style="font-size:12px;color:var(--muted);margin-top:4px;">JPG, PNG, GIF or WebP. Leave blank to use a theme cover.</p>
+      </div>
+      <div class="field">
+        <label>Cover theme</label>
+        <select name="cover_theme">
+          <option value="default">Default</option>
+          <option value="fiction">Fiction (purple)</option>
+          <option value="nonfiction">Non-fiction (blue)</option>
+          <option value="poetry">Poetry (amber)</option>
+          <option value="scifi">Sci‑Fi (cyan)</option>
+          <option value="mystery">Mystery (dark)</option>
+        </select>
       </div>
       <button type="submit" class="btn-primary">Upload book</button>
     </form>

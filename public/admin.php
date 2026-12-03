@@ -5,8 +5,8 @@ $pageTitle = 'Admin';
 auth()->requireAdmin();
 $users = db()->fetchAll('SELECT id, username, email, role, created_at FROM users ORDER BY created_at DESC LIMIT 20');
 $books = db()->fetchAll('SELECT b.*, u.username AS uploader_name FROM books b JOIN users u ON u.id = b.uploader_id ORDER BY b.created_at DESC LIMIT 20');
-$totalUsers = (int) db()->fetch('SELECT COUNT(*) AS c FROM users')->fetchColumn();
-$totalBooks = (int) db()->fetch('SELECT COUNT(*) AS c FROM books')->fetchColumn();
+$totalUsers = (int) (db()->fetch('SELECT COUNT(*) AS c FROM users')['c'] ?? 0);
+$totalBooks = (int) (db()->fetch('SELECT COUNT(*) AS c FROM books')['c'] ?? 0);
 $totalDownloads = (int) (db()->fetch('SELECT COALESCE(SUM(download_count),0) AS c FROM books')['c'] ?? 0);
 require __DIR__ . '/layout/header.php';
 ?>

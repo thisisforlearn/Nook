@@ -57,6 +57,13 @@ class Book
     public function upload(int $uploaderId, array $fileData, array $meta): int
     {
         $allowed = ['pdf', 'epub', 'txt'];
+        $coverAllowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
+
+        $coverTheme = $meta['cover_theme'] ?? 'default';
+        $coverThemes = ['default', 'fiction', 'nonfiction', 'poetry', 'scifi', 'mystery'];
+        if (!in_array($coverTheme, $coverThemes, true)) {
+            $coverTheme = 'default';
+        }
         $ext = strtolower(pathinfo($fileData['name'], PATHINFO_EXTENSION));
         if (!in_array($ext, $allowed, true)) {
             throw new InvalidArgumentException('Only PDF, EPUB and TXT files are allowed.');
@@ -78,22 +85,48 @@ class Book
         };
 
         $fileName = uniqid('book_', true) . '.' . $ext;
-        $dest = 'public/books/uploads/' . $fileName;
+        $uploadDir = 'public/books/uploads';
+        $coverDir = 'public/books/covers';
+        if (!is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0777, true);
+        }
+        if (!is_dir($coverDir)) {
+            @mkdir($coverDir, 0777, true);
+        }
+        $dest = $uploadDir . '/' . $fileName;
         if (!move_uploaded_file($fileData['tmp_name'], $dest)) {
             throw new RuntimeException('Could not store uploaded file.');
         }
 
-        // Extract cover if EPUB
+        // Determine cover: uploaded cover > EPUB extraction > theme SVG > default
         $cover = null;
-        if ($ext === 'epub') {
-            $cover = Reader::extractCover($dest);
-            if ($cover && !copy($cover, 'public/books/covers/' . $fileName . '.jpg')) {
-                $cover = null;
+
+        // User-uploaded cover image
+        $coverFile = $meta['cover_file'] ?? null;
+        if ($coverFile && isset($coverFile['tmp_name']) && @$coverFile['error'] === UPLOAD_ERR_OK) {
+            $coverExt = strtolower(pathinfo($coverFile['name'], PATHINFO_EXTENSION));
+            if (in_array($coverExt, $coverAllowed, true)) {
+                $coverFileName = uniqid('cover_', true) . '.' . $coverExt;
+                $coverDest = $coverDir . '/' . $coverFileName;
+                if (move_uploaded_file($coverFile['tmp_name'], $coverDest)) {
+                    $cover = $coverDest;
+                }
             }
-            @unlink($cover);
         }
+
+        // Extract cover from EPUB if no custom cover
+        if (!$cover && $ext === 'epub') {
+            $epubCover = Reader::extractCover($dest);
+            if ($epubCover && !copy($epubCover, $coverDir . '/' . $fileName . '.jpg')) {
+                $epubCover = null;
+            }
+            @unlink($epubCover);
+            $cover = $epubCover;
+        }
+
+        // Fall back to theme SVG
         if (!$cover) {
-            $cover = 'assets/default-cover.svg';
+            $cover = 'assets/covers/' . $coverTheme . '.svg';
         }
 
         $id = $this->db->insert('books', [

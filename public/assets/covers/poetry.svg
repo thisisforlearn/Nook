@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="260" height="390" viewBox="0 0 260 390">
+  <defs>
+    <linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#b45309;stop-opacity:1"/>
+      <stop offset="100%" style="stop-color:#d97706;stop-opacity:1"/>
+    </linearGradient>
+  </defs>
+  <rect width="260" height="390" fill="url(#g3)"/>
+  <rect x="20" y="40" width="220" height="310" fill="none" stroke="#ffffff" stroke-width="3" rx="8"/>
+  <path d="M 60 200 Q 130 60 200 200 T 60 200" fill="none" stroke="#ffffff" stroke-width="3"/>
+  <path d="M 60 240 Q 130 100 200 240 T 60 240" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.7"/>
+  <text x="130" y="300" font-family="serif" font-size="20" fill="#ffffff" text-anchor="middle" font-weight="bold">POETRY</text>
+  <text x="130" y="330" font-family="serif" font-size="12" fill="#fdba74" text-anchor="middle">Nook</text>
+</svg>
