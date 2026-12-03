@@ -19,12 +19,25 @@ if (!$book) {
     return;
 }
 
+// Authorization: public books are open; others require ownership or admin.
+$isPublic = (int) $book['is_public'] === 1;
+$isOwner = auth()->isLoggedIn() && (int) $book['uploader_id'] === auth()->userId();
+$isAdmin = auth()->isLoggedIn() && auth()->isAdmin();
+if (!$isPublic && !$isOwner && !$isAdmin) {
+    http_response_code(403);
+    require __DIR__ . '/layout/header.php';
+    echo '<div class="form-card"><h2>Access denied</h2><p>You do not have access to this book.</p><p><a href="' . BASE_URL . '/index.php">Return to library</a></p></div>';
+    require __DIR__ . '/layout/footer.php';
+    return;
+}
+
 $progress = null;
 $canRead = false;
 if (auth()->isLoggedIn()) {
     $progress = badge()->progress(auth()->userId(), (int) $book['id']);
     $canRead = true;
     badge()->recordRead(auth()->userId(), (int) $book['id']);
+    badge()->check(auth()->userId());
 }
 require __DIR__ . '/layout/header.php';
 ?>
@@ -36,8 +49,8 @@ require __DIR__ . '/layout/header.php';
 
   <div style="display:grid;grid-template-columns: 340px 1fr; gap: 32px; align-items: start;">
     <div class="book-cover" style="width:260px;height:390px;">
-      <?php if ($book['cover'] && file_exists($book['cover'])): ?>
-        <img src="<?= BASE_URL . '/' . ltrim($book['cover'], '/') ?>" alt="Cover">
+      <?php if ($book['cover'] && \Nook\Book::coverExists($book['cover'])): ?>
+        <img src="<?= h(BASE_URL . '/' . ltrim(\Nook\Book::coverUrl($book['cover']), '/'), true) ?>" alt="Cover">
       <?php else: ?>
         <div style="font-family:var(--font-display);font-weight:800;font-size:40px;color:var(--accent);height:100%;display:flex;align-items:center;justify-content:center;">N.</div>
       <?php endif; ?>
@@ -47,7 +60,7 @@ require __DIR__ . '/layout/header.php';
       <?php if ($book['description']): ?><p style="color:var(--ink);margin:0 0 18px;white-space:pre-wrap;line-height:1.7;"><?= h($book['description']) ?></p><?php endif; ?>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <span class="tag"><?= strtoupper(h($book['file_type'])) ?></span>
-        <span class="tag"><?= number_format($book['file_size'] / 1024 / 1024, 2) ?> MB</span>
+        <span class="tag"><?= number_format((float) $book['file_size'] / 1024 / 1024, 2) ?> MB</span>
         <span class="tag"><?= h($book['uploader_name']) ?></span>
       </div>
       <div style="margin-top:26px;display:flex;gap:10px;flex-wrap:wrap;">

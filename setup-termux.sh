@@ -54,6 +54,24 @@ ok "Nook ready at $APP_DIR"
 
 info "Configuring environment..."
 cp -n .env.example .env 2>/dev/null || true
+
+# Generate a strong random admin password on first setup (never ship a default).
+ADMIN_NAME=$(grep -E '^ADMIN_USERNAME=' .env | head -n1 | cut -d= -f2- | tr -d '"' | tr -d '\r')
+ADMIN_PASS=$(grep -E '^ADMIN_PASSWORD=' .env | head -n1 | cut -d= -f2- | tr -d '"' | tr -d '\r')
+if [ -z "$ADMIN_NAME" ]; then
+  ADMIN_NAME="vaibhav"
+  printf 'ADMIN_USERNAME="%s"\n' "$ADMIN_NAME" >> .env
+fi
+if [ -z "$ADMIN_PASS" ]; then
+  ADMIN_PASS=$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)
+  # Replace the empty ADMIN_PASSWORD line
+  sed -i "s|^ADMIN_PASSWORD=.*|ADMIN_PASSWORD=\"$ADMIN_PASS\"|" .env
+  echo "$ADMIN_PASS" > admin-password.txt
+  chmod 600 admin-password.txt
+  warn "Generated admin password saved to admin-password.txt (chmod 600). Change it in Settings."
+fi
+chmod 600 .env
+
 mkdir -p data public/books/uploads public/books/covers
 chmod 700 data
 
@@ -66,7 +84,12 @@ else
 fi
 
 info "Starting PHP server on http://localhost:$PORT ..."
-nohup php -S 0.0.0.0:"$PORT" -t public > nook-server.log 2>&1 &
+# Enable opcache so PHP files aren't recompiled on every request, and use
+# multiple workers so a long PDF stream doesn't block other requests.
+PHP_CLI_SERVER_WORKERS=4 nohup php \
+  -d opcache.enable_cli=1 -d opcache.enable=1 \
+  -d opcache.memory_consumption=16 -d opcache.max_accelerated_files=1000 \
+  -S 0.0.0.0:"$PORT" -t public > nook-server.log 2>&1 &
 echo $! > nook-server.pid
 sleep 1
 if ! kill -0 $(cat nook-server.pid) 2>/dev/null; then
@@ -98,7 +121,7 @@ ok "=============================================="
 ok "Nook is running!"
 ok "  Local:  http://localhost:$PORT"
 ok "  Tunnel: starting cloudflared..."
-ok "  Admin:  vaibhav / thisisforbooks1234db"
+ok "  Admin:  see admin-password.txt (change it in Settings!)"
 ok "=============================================="
 echo ""
 info "Your public URL will appear below. Share it to access Nook from any device."

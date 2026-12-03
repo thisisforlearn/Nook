@@ -1,7 +1,8 @@
 <?php
 // public/reader/pdf.php - PDF.js viewer proxy
-// Receives ?book= (book id). Looks up the file path from the database.
-// The PDF bytes are fetched via /download.php?id=... (same origin, inline).
+// Receives ?book= (book id). The viewer fetches PDF bytes from
+// /download.php?id=... (same origin), which handles access control and streaming.
+// This page only needs to confirm the book exists and is accessible.
 
 require __DIR__ . '/../bootstrap.php';
 
@@ -12,11 +13,17 @@ if (!$bookId) {
     return;
 }
 
-// Look up the file path from the database (secure — no raw path from URL).
-$book = db()->fetch('SELECT file_path, is_public, uploader_id FROM books WHERE id = ?', [$bookId]);
+// Look up the book (no raw file path from URL).
+$book = db()->fetch('SELECT id, file_path, file_type, is_public, uploader_id FROM books WHERE id = ?', [$bookId]);
 if (!$book) {
     http_response_code(404);
     echo 'Book not found.';
+    return;
+}
+
+if ($book['file_type'] !== 'pdf') {
+    http_response_code(400);
+    echo 'This book is not a PDF.';
     return;
 }
 
@@ -30,22 +37,8 @@ if (!$isPublic && !$isOwner && !$isAdmin) {
     return;
 }
 
-$file = $book['file_path'];
-
-// Security: only allow files under public/books/uploads
-// realpath() can fail on Windows; fall back to direct path resolution.
-$real = realpath($file) ?: $file;
-$allowed = realpath(__DIR__ . '/../books/uploads') ?: __DIR__ . '/../books/uploads';
-
-// Normalize directory separators for comparison
-$realNorm = str_replace('\\', '/', $real);
-$allowedNorm = rtrim(str_replace('\\', '/', $allowed), '/');
-
-if (!str_starts_with($realNorm, $allowedNorm . '/') && $realNorm !== $allowedNorm) {
-    http_response_code(403);
-    echo 'Forbidden file.';
-    return;
-}
+// Verify the actual file exists before rendering the viewer.
+$real = \Nook\Book::resolveFilePath($book['file_path'] ?? '');
 if (!file_exists($real)) {
     http_response_code(404);
     echo 'File not found.';
@@ -63,7 +56,6 @@ if (!file_exists($real)) {
   html,body{height:100%;background:#111;color:#eee;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overflow:hidden}
   #toolbar{height:44px;background:#1a1a1a;border-bottom:1px solid #333;display:flex;align-items:center;justify-content:space-between;padding:0 16px;position:sticky;top:0;z-index:10;font-size:13px}
   #toolbar .title{font-weight:700;color:#fff}
-  #toolbar .gap{color:#999}
   #viewer{height:calc(100vh - 44px);width:100%;background:#111;display:flex;align-items:center;justify-content:center;overflow:auto}
   canvas{background:#111;max-width:100%;max-height:100%;display:block;margin:auto}
   .page{background:#111;margin:24px auto;border:1px solid #222;max-width:900px;display:none}
@@ -102,10 +94,6 @@ let pageNum = 1;
 let pageRendering = false;
 let pageNumPending = null;
 
-function fetchFile() {
-  return fetch('<?= BASE_URL ?>/download.php?id=' + bookId, {credentials: 'same-origin'});
-}
-
 function renderPage(num) {
   pageRendering = true;
   pdfDoc.getPage(num).then(function(page) {
@@ -143,7 +131,18 @@ function reportProgress(num) {
   if (!pdfDoc) return;
   const pct = Math.round((num / pdfDoc.numPages) * 100);
   pctEl.textContent = pct;
-  fetch('<?= BASE_URL ?>/api/progress.php?book=' + bookId + '&page=' + num + '&total=' + pdfDoc.numPages, {credentials: 'same-origin', keepalive: true});
+  const body = new URLSearchParams({
+    csrf_token: <?= json_encode(csrfToken()) ?>,
+    book: String(bookId),
+    page: String(num),
+    total: String(pdfDoc.numPages)
+  });
+  fetch('<?= BASE_URL ?>/api/progress.php', {
+    method: 'POST',
+    body: body,
+    credentials: 'same-origin',
+    keepalive: true
+  });
 }
 
 function queueRenderPage(num) {
@@ -172,11 +171,13 @@ window.addEventListener('resize', function() {
   if (pdfDoc) renderPage(pageNum);
 });
 
-fetchFile().then(function(resp) {
-  return resp.arrayBuffer();
-}).then(function(data) {
-  return pdfjsLib.getDocument({data}).promise;
-}).then(function(pdf) {
+// Let PDF.js request only the byte ranges it needs — the file stays in storage,
+// avoiding loading a whole large book into the browser's memory.
+pdfjsLib.getDocument({
+  url: '<?= BASE_URL ?>/download.php?id=' + bookId,
+  rangeChunkSize: 65536,
+  disableAutoFetch: true
+}).promise.then(function(pdf) {
   pdfDoc = pdf;
   totEl.textContent = pdf.numPages;
   renderPage(1);

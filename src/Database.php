@@ -38,7 +38,8 @@ class Database
                 PDO::ATTR_EMULATE_PREPARES   => false,
             ]);
         } catch (PDOException $e) {
-            throw new \RuntimeException('Unable to open database: ' . $e->getMessage(), 0, $e);
+            error_log('Nook DB connection failed: ' . $e->getMessage());
+            throw new \RuntimeException('Unable to open database.', 0, $e);
         }
 
         $pdo->exec('PRAGMA foreign_keys = ON');

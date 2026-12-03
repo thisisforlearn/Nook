@@ -17,15 +17,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = 'Please choose a file to upload.';
         } else {
             try {
+                $rawTitle = is_string($_POST['title'] ?? null) ? trim($_POST['title']) : '';
                 $bookId = book()->upload(auth()->userId(), $file, [
-                    'title' => $_POST['title'] ?? '',
-                    'author' => $_POST['author'] ?? '',
-                    'description' => $_POST['description'] ?? '',
-                    'cover_theme' => $_POST['cover_theme'] ?? 'default',
+                    'title' => $rawTitle !== '' ? $rawTitle : null,
+                    'author' => is_string($_POST['author'] ?? null) ? trim($_POST['author']) : null,
+                    'description' => is_string($_POST['description'] ?? null) ? trim($_POST['description']) : null,
+                    'cover_theme' => is_string($_POST['cover_theme'] ?? null) ? $_POST['cover_theme'] : 'default',
                     'cover_file' => $_FILES['cover_file'] ?? null,
                 ]);
                 $earned = badge()->check(auth()->userId());
-                flash('Book uploaded successfully.');
+                flash('message', 'Book uploaded successfully.');
                 redirect(BASE_URL . '/book.php?id=' . $bookId);
             } catch (\Throwable $e) {
                 $error = $e->getMessage();

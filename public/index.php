@@ -3,8 +3,8 @@
 require __DIR__ . '/bootstrap.php';
 $pageTitle = 'Library';
 $bodyClass = 'home';
-$search = $_GET['q'] ?? '';
-$type = $_GET['type'] ?? '';
+$search = is_string($_GET['q'] ?? null) ? $_GET['q'] : '';
+$type = is_string($_GET['type'] ?? null) ? $_GET['type'] : '';
 $books = book()->all($type ?: null, $search ?: null);
 require __DIR__ . '/layout/header.php';
 ?>
@@ -51,8 +51,8 @@ require __DIR__ . '/layout/header.php';
       <?php foreach ($books as $b): ?>
         <a href="<?= BASE_URL ?>/book.php?id=<?= (int) $b['id'] ?>" class="book-card">
           <div class="book-cover">
-            <?php if ($b['cover'] && file_exists($b['cover'])): ?>
-              <img src="<?= BASE_URL . '/' . ltrim($b['cover'], '/') ?>" alt="Cover">
+            <?php if ($b['cover'] && \Nook\Book::coverExists($b['cover'])): ?>
+              <img src="<?= h(BASE_URL . '/' . ltrim(\Nook\Book::coverUrl($b['cover']), '/'), true) ?>" alt="Cover" loading="lazy">
             <?php else: ?>
               N.
             <?php endif; ?>

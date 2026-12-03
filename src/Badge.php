@@ -71,20 +71,23 @@ class Badge
 
     public function seedCatalog(): void
     {
-        foreach (self::CATALOG as $slug => $row) {
-            [$name, $description, $type, $value, $icon] = $row;
-            $exists = $this->db->fetch('SELECT id FROM badges WHERE slug = ?', [$slug]);
-            if (!$exists) {
-                $this->db->insert('badges', [
-                    'slug' => $slug,
-                    'name' => $name,
-                    'description' => $description,
-                    'icon' => $icon,
-                    'condition_type' => $type,
-                    'condition_value' => $value,
-                    'created_at' => date('Y-m-d H:i:s'),
-                ]);
-            }
+        // Single query to find missing badges (was one query per badge on every request).
+        $existing = array_column($this->db->fetchAll('SELECT slug FROM badges'), 'slug');
+        $missing = array_diff(array_keys(self::CATALOG), $existing);
+        if (!$missing) {
+            return;
+        }
+        foreach ($missing as $slug) {
+            [$name, $description, $type, $value, $icon] = self::CATALOG[$slug];
+            $this->db->insert('badges', [
+                'slug' => $slug,
+                'name' => $name,
+                'description' => $description,
+                'icon' => $icon,
+                'condition_type' => $type,
+                'condition_value' => $value,
+                'created_at' => date('Y-m-d H:i:s'),
+            ]);
         }
     }
 

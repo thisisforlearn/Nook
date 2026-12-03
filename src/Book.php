@@ -21,6 +21,57 @@ class Book
         $this->auth = $auth;
     }
 
+    /**
+     * Absolute path to the uploads directory (CWD-independent).
+     */
+    public static function uploadDir(): string
+    {
+        return dirname(__DIR__) . '/public/books/uploads';
+    }
+
+    /**
+     * Absolute path to the covers directory (CWD-independent).
+     */
+    public static function coverDir(): string
+    {
+        return dirname(__DIR__) . '/public/books/covers';
+    }
+
+    /**
+     * Resolve a stored file_path to an absolute filesystem path.
+     * Accepts both old relative paths (public/books/uploads/name.ext)
+     * and new basename-only values.
+     */
+    public static function resolveFilePath(string $stored): string
+    {
+        return self::uploadDir() . '/' . basename($stored);
+    }
+
+    /**
+     * Convert a filesystem cover path to a web URL path relative to public/.
+     * Accepts old (public/books/covers/x.jpg) and new (books/covers/x.jpg) values.
+     */
+    public static function coverUrl(string $cover): string
+    {
+        if (str_starts_with($cover, 'public/')) {
+            return substr($cover, strlen('public/'));
+        }
+        return $cover;
+    }
+
+    /**
+     * Check whether the cover file exists on disk (CWD-independent).
+     */
+    public static function coverExists(string $cover): bool
+    {
+        $url = self::coverUrl($cover);
+        if ($url === '' || str_contains($url, '://')) {
+            return false;
+        }
+        $path = dirname(__DIR__) . '/public/' . ltrim($url, '/');
+        return is_file($path);
+    }
+
     public function all(?string $type = null, ?string $search = null): array
     {
         $sql = 'SELECT b.*, u.username AS uploader_name
@@ -60,6 +111,12 @@ class Book
         $coverAllowed = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
         $coverMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
+        $coverTheme = $meta['cover_theme'] ?? 'default';
+        $coverThemes = ['default', 'fiction', 'nonfiction', 'poetry', 'scifi', 'mystery'];
+        if (!in_array($coverTheme, $coverThemes, true)) {
+            $coverTheme = 'default';
+        }
+
         // Check upload error FIRST — before reading size/name/extension.
         if ($fileData['error'] !== UPLOAD_ERR_OK) {
             $messages = [
@@ -82,7 +139,6 @@ class Book
         // MIME-type validation using finfo (magic bytes), not just extension.
         // Gracefully skip if fileinfo extension is not available.
         $finfo = null;
-        $mimeOk = true;
         if (function_exists('finfo_file')) {
             $finfo = new \finfo(FILEINFO_MIME_TYPE);
             $mime = $finfo->file($fileData['tmp_name']);
@@ -112,8 +168,8 @@ class Book
         };
 
         $fileName = uniqid('book_', true) . '.' . $ext;
-        $uploadDir = 'public/books/uploads';
-        $coverDir = 'public/books/covers';
+        $uploadDir = self::uploadDir();
+        $coverDir = self::coverDir();
         if (!is_dir($uploadDir)) {
             mkdir($uploadDir, 0755, true);
         }
@@ -144,7 +200,8 @@ class Book
                     $coverFileName = uniqid('cover_', true) . '.' . $coverExt;
                     $coverDest = $coverDir . '/' . $coverFileName;
                     if (move_uploaded_file($coverFile['tmp_name'], $coverDest)) {
-                        $cover = $coverDest;
+                        // Store web-relative path (relative to public/ doc root)
+                        $cover = 'books/covers/' . $coverFileName;
                     }
                 }
             }
@@ -154,14 +211,12 @@ class Book
         if (!$cover && $ext === 'epub') {
             $epubCover = Reader::extractCover($dest);
             if ($epubCover) {
-                $coverDest = $coverDir . '/' . $fileName . '.jpg';
-                if (!copy($epubCover, $coverDest)) {
-                    $epubCover = null;
+                $coverFileName = $fileName . '.jpg';
+                $coverDest = $coverDir . '/' . $coverFileName;
+                if (copy($epubCover, $coverDest)) {
+                    $cover = 'books/covers/' . $coverFileName;
                 }
-            }
-            if ($epubCover) {
                 @unlink($epubCover);
-                $cover = $coverDest;
             }
         }
 
@@ -175,7 +230,8 @@ class Book
             'author' => $meta['author'] ?? null,
             'description' => $meta['description'] ?? null,
             'cover' => $cover,
-            'file_path' => $dest,
+            // Store only the basename — resolution is CWD-independent via resolveFilePath()
+            'file_path' => $fileName,
             'file_type' => $fileType,
             'file_size' => (int) $fileData['size'],
             'uploader_id' => $uploaderId,
@@ -191,7 +247,9 @@ class Book
 
     public function incrementDownloads(int $id): void
     {
-        $this->db->update('books', ['download_count' => 'download_count + 1'], 'id = ?', [$id]);
+        // Raw SQL: Database::update() binds values as strings, which would store
+        // the literal text 'download_count + 1' instead of incrementing.
+        $this->db->query('UPDATE books SET download_count = download_count + 1 WHERE id = ?', [$id]);
     }
 
     public function delete(int $id, int $userId, bool $isAdmin): bool
@@ -207,11 +265,16 @@ class Book
         $this->db->delete('reading_progress', 'book_id = ?', [$id]);
         $this->db->delete('books', 'id = ?', [$id]);
 
-        if ($book['file_path'] && file_exists($book['file_path'])) {
-            @unlink($book['file_path']);
+        $filePath = self::resolveFilePath($book['file_path']);
+        if (file_exists($filePath)) {
+            @unlink($filePath);
         }
-        if ($book['cover'] && str_starts_with($book['cover'], 'public/books/covers/') && file_exists($book['cover'])) {
-            @unlink($book['cover']);
+        $cover = $book['cover'] ?? '';
+        if (str_starts_with($cover, 'books/covers/')) {
+            $coverPath = dirname(__DIR__) . '/public/' . $cover;
+            if (file_exists($coverPath)) {
+                @unlink($coverPath);
+            }
         }
         return true;
     }
@@ -238,7 +301,7 @@ class Book
     private function parseIniSize(string $size): int
     {
         $size = trim($size);
-        $last = strtolower($size[strlen($size) - 1]);
+        $last = strtolower($size[strlen($size) - 1] ?? '');
         $val = (int) $size;
         switch ($last) {
             case 'g': $val *= 1024;

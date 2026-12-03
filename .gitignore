@@ -1,6 +1,12 @@
 .env
+admin-password.txt
 data/
 vendor/
+# Uploaded books and covers are runtime data, not source
+public/books/uploads/*
+!public/books/uploads/.gitkeep
+public/books/covers/*
+!public/books/covers/.gitkeep
 nook-server.log
 nook-server.pid
 .PHPUnit/

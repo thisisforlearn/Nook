@@ -53,10 +53,7 @@ When it finishes, you'll get a public `trycloudflare.com` URL. Open it on any de
 
 ## Admin account
 
-An admin account is created automatically on first setup:
-
-- **Username:** `vaibhav`
-- **Password:** `thisisforbooks1234db`
+Set `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `.env` **before first run** (see `.env.example`). No default credentials are shipped — pick a strong, unique password (16+ characters). The one-command Termux setup generates one for you and prints it once.
 
 You can change the password in **Settings**. The admin can upload books, delete any book, and open the admin dashboard.
 

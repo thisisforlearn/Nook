@@ -19,8 +19,12 @@ class Auth
     public function ensureSessionStarted(): void
     {
         if (session_status() === PHP_SESSION_NONE) {
-            $cookieParams = session_get_cookie_params();
-            $secure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+            // Trust proxy headers so cookies stay Secure behind Cloudflare tunnel.
+            $forwarded = strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '');
+            $cf = $_SERVER['HTTP_CF_VISITOR'] ?? '';
+            $secure = $forwarded === 'https'
+                || str_contains($cf, '"https"')
+                || (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
             session_set_cookie_params([
                 'lifetime' => (int) Config::get('SESSION_LIFETIME', 1209600),
                 'path' => '/',
@@ -86,8 +90,9 @@ class Auth
     public function requireAuth(): void
     {
         if (!$this->isLoggedIn()) {
-            http_response_code(302);
-            header('Location: ' . h(Config::string('APP_URL', '/') . 'login.php?redirect=' . urlencode($_SERVER['REQUEST_URI'] ?? '/')));
+            $base = defined('BASE_URL') ? BASE_URL : '';
+            $target = $base . '/login.php?redirect=' . rawurlencode($_SERVER['REQUEST_URI'] ?? '/');
+            header('Location: ' . $target, true, 302);
             exit;
         }
     }
@@ -96,8 +101,8 @@ class Auth
     {
         $this->requireAuth();
         if (!$this->isAdmin()) {
-            http_response_code(302);
-            header('Location: /index.php');
+            $base = defined('BASE_URL') ? BASE_URL : '';
+            header('Location: ' . $base . '/index.php', true, 302);
             exit;
         }
     }

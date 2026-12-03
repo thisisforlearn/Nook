@@ -55,8 +55,8 @@ require __DIR__ . '/layout/header.php';
       <?php foreach ($uploads as $b): ?>
         <a href="<?= BASE_URL ?>/book.php?id=<?= (int) $b['id'] ?>" class="book-card">
           <div class="book-cover">
-            <?php if ($b['cover'] && file_exists($b['cover'])): ?>
-              <img src="<?= BASE_URL . '/' . ltrim($b['cover'], '/') ?>" alt="Cover">
+            <?php if ($b['cover'] && \Nook\Book::coverExists($b['cover'])): ?>
+              <img src="<?= h(BASE_URL . '/' . ltrim(\Nook\Book::coverUrl($b['cover']), '/'), true) ?>" alt="Cover" loading="lazy">
             <?php else: ?>
               N.
             <?php endif; ?>

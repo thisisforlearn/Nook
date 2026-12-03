@@ -6,16 +6,24 @@ if (auth()->isLoggedIn()) redirect(BASE_URL . '/index.php');
 
 $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
-    $csrf = $_POST['csrf_token'] ?? '';
+    $csrf = is_string($_POST['csrf_token'] ?? null) ? $_POST['csrf_token'] : '';
+    $username = is_string($_POST['username'] ?? null) ? $_POST['username'] : '';
+    $password = is_string($_POST['password'] ?? null) ? $_POST['password'] : '';
     if (!csrfCheck($csrf)) {
         $error = 'Invalid request. Please try again.';
     } else {
         try {
-            auth()->login($_POST['username'] ?? '', $_POST['password'] ?? '');
-            $redirect = $_POST['redirect'] ?? BASE_URL . '/index.php';
-            redirect($redirect);
+            auth()->login($username, $password);
+            // Only allow same-origin relative redirects (prevent open redirect).
+            $target = is_string($_POST['redirect'] ?? null) ? $_POST['redirect'] : '';
+            if ($target === '' || !str_starts_with($target, '/') || str_starts_with($target, '//')
+                || preg_match('/[\r\n]/', $target)) {
+                $target = BASE_URL . '/index.php';
+            }
+            redirect($target);
         } catch (\Throwable $e) {
-            $error = $e->getMessage();
+            error_log('Login error: ' . $e->getMessage());
+            $error = 'Invalid username or password.';
         }
     }
 }

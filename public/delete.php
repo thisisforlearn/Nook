@@ -12,7 +12,7 @@ if (!$id || !csrfCheck($csrf)) {
 
 $ok = book()->delete($id, auth()->userId(), auth()->isAdmin());
 if ($ok) {
-    flash('Book deleted.');
+    flash('message', 'Book deleted.');
     redirect(BASE_URL . '/index.php');
 } else {
     http_response_code(403);

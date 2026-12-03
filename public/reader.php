@@ -35,6 +35,7 @@ $progress = null;
 if (auth()->isLoggedIn()) {
     $progress = badge()->progress(auth()->userId(), (int) $book['id']);
     badge()->recordRead(auth()->userId(), (int) $book['id']);
+    badge()->check(auth()->userId());
 }
 require __DIR__ . '/layout/header.php';
 ?>
@@ -56,7 +57,7 @@ require __DIR__ . '/layout/header.php';
       <?php
       $chapters = [];
       try {
-          $chapters = Reader::epubChapters($book['file_path']);
+          $chapters = \Nook\Reader::epubChapters(\Nook\Book::resolveFilePath($book['file_path']));
       } catch (\Throwable $e) {
           $chapters = [];
       }
@@ -68,7 +69,7 @@ require __DIR__ . '/layout/header.php';
         <?php if ($current): ?>
           <div class="reader-page">
             <h1><?= h($current['title']) ?></h1>
-            <?= h($current['body']) ?>
+            <?= \Nook\Reader::sanitizeChapter($current['body']) ?>
           </div>
           <div class="reader-footer">
             <div>
@@ -95,8 +96,14 @@ require __DIR__ . '/layout/header.php';
     <?php else: // txt ?>
       <?php
       $text = '';
-      if ($book['file_path'] && file_exists($book['file_path'])) {
-          $text = file_get_contents($book['file_path']);
+      $txtPath = \Nook\Book::resolveFilePath($book['file_path']);
+      if ($book['file_path'] && file_exists($txtPath)) {
+          // Stream at most 1 MB into memory to avoid OOM on large books.
+          $handle = fopen($txtPath, 'r');
+          if ($handle) {
+              $text = stream_get_contents($handle, 1024 * 1024);
+              fclose($handle);
+          }
       }
       $paragraphs = preg_split('/\n\s*\n/', trim($text) ?: '', -1, PREG_SPLIT_NO_EMPTY);
       ?>

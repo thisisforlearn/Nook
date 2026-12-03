@@ -4,6 +4,11 @@
 
 declare(strict_types=1);
 
+// Ensure a valid timezone even if php.ini has an invalid value (e.g. "IST").
+if (!ini_get('date.timezone')) {
+    date_default_timezone_set('UTC');
+}
+
 require __DIR__ . '/../src/functions.php';
 if (file_exists(__DIR__ . '/../vendor/autoload.php')) {
     require __DIR__ . '/../vendor/autoload.php';
@@ -101,4 +106,17 @@ if ($adminUsername && $adminPassword) {
 }
 
 define('APP_NAME', \Nook\Config::string('APP_NAME', 'Nook'));
-define('BASE_URL', baseUrl());
+
+// BASE_URL: derive from the actual request so Cloudflare tunnel / LAN / localhost
+// all work. APP_URL is only an explicit override when deliberately configured.
+$explicitBase = baseUrl();
+if ($explicitBase !== '') {
+    define('BASE_URL', $explicitBase);
+} else {
+    $forwarded = strtolower($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '');
+    $scheme = $forwarded !== ''
+        ? $forwarded
+        : ((isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http');
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost:8080';
+    define('BASE_URL', $scheme . '://' . rtrim($host, '/'));
+}
