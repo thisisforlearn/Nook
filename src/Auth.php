@@ -1,0 +1,154 @@
+<?php
+// src/Auth.php - Authentication and session handling for Nook
+
+declare(strict_types=1);
+
+namespace Nook;
+
+use InvalidArgumentException;
+
+class Auth
+{
+    private Database $db;
+
+    public function __construct(Database $db)
+    {
+        $this->db = $db;
+    }
+
+    public function ensureSessionStarted(): void
+    {
+        if (session_status() === PHP_SESSION_NONE) {
+            $cookieParams = session_get_cookie_params();
+            $secure = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off');
+            session_set_cookie_params([
+                'lifetime' => (int) Config::get('SESSION_LIFETIME', 1209600),
+                'path' => '/',
+                'domain' => '',
+                'secure' => $secure,
+                'httponly' => true,
+                'samesite' => 'Lax',
+            ]);
+            session_start();
+        }
+    }
+
+    public function login(string $username, string $password): array
+    {
+        $user = $this->db->fetch(
+            'SELECT * FROM users WHERE username = ?',
+            [$username]
+        );
+
+        if (!$user || !password_verify($password, $user['password_hash'])) {
+            throw new InvalidArgumentException('Invalid username or password.');
+        }
+
+        $this->regenerateSession();
+        $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['username'] = $user['username'];
+        $_SESSION['role'] = $user['role'];
+        $_SESSION['logged_in_at'] = time();
+
+        return $user;
+    }
+
+    public function logout(): void
+    {
+        $_SESSION = [];
+        if (isset($_COOKIE[session_name()])) {
+            setcookie(session_name(), '', time() - 3600, '/');
+        }
+        session_destroy();
+    }
+
+    public function isLoggedIn(): bool
+    {
+        $this->ensureSessionStarted();
+        return !empty($_SESSION['user_id']);
+    }
+
+    public function isAdmin(): bool
+    {
+        return !empty($_SESSION['role']) && $_SESSION['role'] === 'admin';
+    }
+
+    public function userId(): int
+    {
+        return (int) ($_SESSION['user_id'] ?? 0);
+    }
+
+    public function username(): string
+    {
+        return (string) ($_SESSION['username'] ?? '');
+    }
+
+    public function requireAuth(): void
+    {
+        if (!$this->isLoggedIn()) {
+            http_response_code(302);
+            header('Location: ' . h(Config::string('APP_URL', '/') . 'login.php?redirect=' . urlencode($_SERVER['REQUEST_URI'] ?? '/')));
+            exit;
+        }
+    }
+
+    public function requireAdmin(): void
+    {
+        $this->requireAuth();
+        if (!$this->isAdmin()) {
+            http_response_code(302);
+            header('Location: /index.php');
+            exit;
+        }
+    }
+
+    public function changePassword(int $userId, string $currentPassword, string $newPassword): void
+    {
+        $user = $this->db->fetch('SELECT password_hash FROM users WHERE id = ?', [$userId]);
+        if (!$user || !password_verify($currentPassword, $user['password_hash'])) {
+            throw new InvalidArgumentException('Current password is incorrect.');
+        }
+        if (strlen($newPassword) < 8) {
+            throw new InvalidArgumentException('New password must be at least 8 characters.');
+        }
+        $this->db->update(
+            'users',
+            ['password_hash' => password_hash($newPassword, PASSWORD_DEFAULT), 'updated_at' => date('Y-m-d H:i:s')],
+            'id = ?',
+            [$userId]
+        );
+    }
+
+    public function register(string $username, string $email, string $password): int
+    {
+        if (strlen($username) < 3) {
+            throw new InvalidArgumentException('Username must be at least 3 characters.');
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new InvalidArgumentException('Invalid email address.');
+        }
+        if (strlen($password) < 8) {
+            throw new InvalidArgumentException('Password must be at least 8 characters.');
+        }
+        if ($this->db->fetch('SELECT id FROM users WHERE username = ?', [$username])) {
+            throw new InvalidArgumentException('Username already taken.');
+        }
+        if ($this->db->fetch('SELECT id FROM users WHERE email = ?', [$email])) {
+            throw new InvalidArgumentException('Email already registered.');
+        }
+
+        return $this->db->insert('users', [
+            'username' => $username,
+            'email' => $email,
+            'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+            'role' => 'reader',
+            'created_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    private function regenerateSession(): void
+    {
+        session_regenerate_id(true);
+    }
+}

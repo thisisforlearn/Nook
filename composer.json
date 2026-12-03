@@ -1,0 +1,21 @@
+{
+  "name": "vaibhav/nook",
+  "description": "A self-hosted book sharing and reading platform optimized for Termux on Android.",
+  "type": "project",
+  "license": "GPL-3.0-or-later",
+  "authors": [
+    {
+      "name": "Vaibhav",
+      "email": "nekomeowpurr@proton.me",
+      "homepage": "https://github.com/thisisforlearn",
+      "role": "Author"
+    }
+  ],
+  "require": {
+    "php": ">=8.1"
+  },
+  "config": {
+    "process-timeout": 0
+  },
+  "scripts": {}
+}

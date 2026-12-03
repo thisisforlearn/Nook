@@ -1,0 +1,11 @@
+.env
+data/
+vendor/
+nook-server.log
+nook-server.pid
+.PHPUnit/
+phpunit.xml
+.idea/
+.vscode/
+*.swp
+*~
