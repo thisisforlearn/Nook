@@ -39,6 +39,7 @@ class Auth
 
     public function login(string $username, string $password): array
     {
+        $this->ensureSessionStarted();
         $user = $this->db->fetch(
             'SELECT * FROM users WHERE username = ?',
             [$username]

@@ -6,6 +6,9 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/thisisforlearn/nook/main/setup-termux.sh | bash
 #
+# Cloudflare is NOT auto-started. To start a tunnel too, append --tunnel:
+#   curl -fsSL .../setup-termux.sh | bash -s -- --tunnel
+#
 # If package installation fails, run `termux-change-repo` to pick a different
 # mirror, then re-run this script.
 
@@ -19,6 +22,26 @@ err()  { printf "${RED}[x]${NC} %s\n" "$*" >&2; }
 
 APP_DIR="$HOME/nook"
 PORT="8080"
+WITH_TUNNEL=0
+for arg in "$@"; do
+  [ "$arg" = "--tunnel" ] && WITH_TUNNEL=1
+done
+
+# Small progress bar for long steps (no extra dependencies).
+progress_bar() {
+  local cur="$1" total="$2" label="$3"
+  local width=18
+  local filled=$((cur * width / total))
+  local empty=$((width - filled))
+  local bar="" i
+  for ((i = 0; i < filled; i++)); do bar+="#"; done
+  for ((i = 0; i < empty; i++)); do bar+="."; done
+  printf "\r${BLUE}[nook]${NC} %-28s [%s] %d/%d" "$label" "$bar" "$cur" "$total"
+  if [ "$cur" -eq "$total" ]; then
+    printf "\n"
+  fi
+  return 0
+}
 
 info "Checking environment..."
 if [ -z "${TERMUX_VERSION:-}" ] && [ ! -d "$HOME/.termux" ] && [ -z "${NOOK_SKIP_ENV_CHECK:-}" ]; then
@@ -69,22 +92,23 @@ if ! update_pkg_lists; then
   exit 1
 fi
 
-# Core packages required for the app to run.
-for package in php git curl unzip openssl; do
+# Core packages required for the app to run. On Termux the PHP SQLite and ZIP
+# modules ship inside the php package, so separate php-sqlite3/php-zip packages
+# are skipped (they do not exist and only waste time retrying).
+CORE_PACKAGES="php git curl unzip openssl"
+CORE_COUNT=$(echo "$CORE_PACKAGES" | wc -w)
+core_index=0
+for package in $CORE_PACKAGES; do
+  core_index=$((core_index + 1))
+  progress_bar "$core_index" "$CORE_COUNT" "Checking $package"
   if ! install_one "$package"; then
+    printf "\n"
     err "Failed to install required package: $package"
     err "Fix: run 'termux-change-repo', pick a working mirror, then re-run this script."
     exit 1
   fi
 done
-
-# PHP extensions — needed for SQLite (database) and ZIP (EPUB reading).
-# These are sometimes included with php, sometimes separate packages.
-for ext in php-sqlite3 php-zip; do
-  if ! install_one "$ext"; then
-    warn "$ext could not be installed — continuing; will verify PHP modules next."
-  fi
-done
+printf "\n"
 
 # Verify the PHP modules the app actually needs.
 info "Verifying PHP modules..."
@@ -95,14 +119,14 @@ echo "$PHP_MODS" | grep -qi 'pdo_sqlite'   || missing="$missing pdo_sqlite"
 echo "$PHP_MODS" | grep -qi '^sqlite3$'    || missing="$missing sqlite3"
 if [ -n "$missing" ]; then
   err "Missing PHP modules:$missing"
-  err "Fix: pkg install -y php php-sqlite3"
+  err "Fix: pkg install -y php"
   exit 1
 fi
 ok "PHP SQLite support verified."
 if echo "$PHP_MODS" | grep -qi '^zip$'; then
   ok "PHP ZIP support verified (EPUB reading enabled)."
 else
-  warn "PHP ZIP not installed — EPUB reading will be unavailable. Fix: pkg install -y php-zip"
+  warn "PHP ZIP not installed — EPUB reading will be unavailable. Fix: pkg upgrade -y php"
 fi
 
 # ---------------------------------------------------------------------------
@@ -200,31 +224,8 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 6. Cloudflare tunnel (optional — the site works locally without it).
+# 6. Cloudflare tunnel — never auto-started. Opt in with --tunnel.
 # ---------------------------------------------------------------------------
-TUNNEL_OK=1
-if ! command -v cloudflared >/dev/null 2>&1; then
-  ARCH=$(uname -m)
-  case "$ARCH" in
-    aarch64|armv8*)  CF_ARCH="aarch64" ;;
-    x86_64|amd64)    CF_ARCH="x86_64" ;;
-    *)               CF_ARCH="aarch64" ;;
-  esac
-  CF_URL="https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-$CF_ARCH"
-  warn "cloudflared not found. Downloading cloudflared-linux-$CF_ARCH ..."
-  if curl -fsSL --retry 3 -o "$HOME/cloudflared" "$CF_URL"; then
-    chmod +x "$HOME/cloudflared"
-    if [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ]; then
-      mv "$HOME/cloudflared" "$PREFIX/bin/cloudflared" 2>/dev/null \
-        || cp "$HOME/cloudflared" "$PREFIX/bin/cloudflared" 2>/dev/null \
-        || true
-    fi
-  else
-    warn "cloudflared download failed — local server still works at http://localhost:$PORT"
-    TUNNEL_OK=0
-  fi
-fi
-
 echo ""
 ok "=============================================="
 ok "Nook is running!"
@@ -232,14 +233,17 @@ ok "  Local:  http://localhost:$PORT"
 ok "  Admin:  see admin-password.txt (change it in Settings!)"
 ok "=============================================="
 echo ""
+info "Cloudflare is NOT started automatically."
+info "To expose Nook publicly later, install cloudflared and run:"
+info "  pkg install -y cloudflared"
+info "  cloudflared tunnel --url http://localhost:$PORT"
+echo ""
 
-if [ "$TUNNEL_OK" -eq 1 ] && command -v cloudflared >/dev/null 2>&1; then
-  info "Your public URL will appear below. Share it to access Nook from any device."
-  exec cloudflared tunnel --url "http://localhost:$PORT"
-elif [ "$TUNNEL_OK" -eq 1 ]; then
-  warn "cloudflared installed to $HOME/cloudflared but not on PATH."
-  info "Start the tunnel with: $HOME/cloudflared tunnel --url http://localhost:$PORT"
-else
-  info "To expose it later, install cloudflared and run:"
-  info "  cloudflared tunnel --url http://localhost:$PORT"
+if [ "$WITH_TUNNEL" -eq 1 ]; then
+  if command -v cloudflared >/dev/null 2>&1; then
+    info "Starting tunnel (--tunnel requested)..."
+    exec cloudflared tunnel --url "http://localhost:$PORT"
+  else
+    warn "cloudflared is not installed. Install it with: pkg install -y cloudflared"
+  fi
 fi

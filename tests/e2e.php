@@ -101,10 +101,10 @@ check($r['http'] === 200, "Leaderboard loads ({$r['http']})");
 
 // Protected pages should redirect
 $r = req('/upload.php');
-check($r['http'] === 302, "Upload redirects when not logged in ({$r['http']})");
+check($r['http'] === 200 && strpos($r['url'], 'login.php') !== false, "Upload redirects to login when not logged in ({$r['http']} {$r['url']})");
 
 $r = req('/admin.php');
-check($r['http'] === 302, "Admin redirects when not logged in ({$r['http']})");
+check($r['http'] === 200 && strpos($r['url'], 'login.php') !== false, "Admin redirects to login when not logged in ({$r['http']} {$r['url']})");
 
 // ============================================================
 // 2. AUTHENTICATION (reader session)
@@ -155,11 +155,21 @@ $r = req('/upload.php', 'POST', [
 ], null, [
     'book_file' => new CURLFile($tmpTxt, 'text/plain', 'test-book.txt'),
 ]);
-check($r['http'] === 200 && strpos($r['url'], 'book.php') !== false, "TXT book uploaded -> book page ({$r['http']})");
-
-preg_match('/book\.php\?id=(\d+)/', $r['url'], $m);
-$txtBookId = $m[1] ?? null;
-check($txtBookId !== null, "TXT book ID extracted ($txtBookId)");
+if ($r['http'] === 200 && strpos($r['url'], 'book.php') !== false) {
+    check(true, "TXT book uploaded -> book page ({$r['http']})");
+    preg_match('/book\.php\?id=(\d+)/', $r['url'], $m);
+    $txtBookId = $m[1] ?? null;
+    check($txtBookId !== null, "TXT book ID extracted ($txtBookId)");
+} else {
+    check(false, "TXT book upload failed: http={$r['http']} url={$r['url']}");
+    if (preg_match('/<div class="flash error">(.*?)<\/div>/s', $r['body'], $fm)) {
+        echo "  Upload error: " . strip_tags($fm[1]) . PHP_EOL;
+    }
+    if (preg_match('/<div class="flash success">(.*?)<\/div>/s', $r['body'], $fm)) {
+        echo "  Upload success flash: " . strip_tags($fm[1]) . PHP_EOL;
+    }
+    $txtBookId = null;
+}
 
 // Upload a PDF book
 $pdfContent = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n178\n%%EOF";
@@ -177,11 +187,18 @@ $r = req('/upload.php', 'POST', [
 ], null, [
     'book_file' => new CURLFile($tmpPdf, 'application/pdf', 'test-book.pdf'),
 ]);
-check($r['http'] === 200 && strpos($r['url'], 'book.php') !== false, "PDF book uploaded -> book page ({$r['http']})");
-
-preg_match('/book\.php\?id=(\d+)/', $r['url'], $m);
-$pdfBookId = $m[1] ?? null;
-check($pdfBookId !== null, "PDF book ID extracted ($pdfBookId)");
+if ($r['http'] === 200 && strpos($r['url'], 'book.php') !== false) {
+    check(true, "PDF book uploaded -> book page ({$r['http']})");
+    preg_match('/book\.php\?id=(\d+)/', $r['url'], $m);
+    $pdfBookId = $m[1] ?? null;
+    check($pdfBookId !== null, "PDF book ID extracted ($pdfBookId)");
+} else {
+    check(false, "PDF book upload failed: http={$r['http']} url={$r['url']}");
+    if (preg_match('/<div class="flash error">(.*?)<\/div>/s', $r['body'], $fm)) {
+        echo "  Upload error: " . strip_tags($fm[1]) . PHP_EOL;
+    }
+    $pdfBookId = null;
+}
 
 // ============================================================
 // 4. BOOK DETAIL PAGES

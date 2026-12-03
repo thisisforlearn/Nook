@@ -78,7 +78,9 @@ register('auth', $auth);
 register('book', $book);
 register('badge', $badge);
 
-$auth->ensureSessionStarted();
+// Session start is lazy: helpers and auth call it only when a request actually
+// needs session state. This avoids opening/locking a session file on every
+// static or anonymous request (a real win on phone storage).
 
 // Shortcut accessors (global namespace)
 function db(): \Nook\Database { return app('db'); }

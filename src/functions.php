@@ -33,12 +33,33 @@ if (!function_exists('app')) {
     }
 }
 
+// Route every session start through Auth so cookie params stay hardened (HttpOnly,
+// SameSite, Secure behind TLS). Auth is registered by bootstrap before helpers run.
+if (!function_exists('ensure_session')) {
+    function ensure_session(): void
+    {
+        if (session_status() !== PHP_SESSION_NONE) {
+            return;
+        }
+        if (function_exists('app')) {
+            try {
+                $a = app('auth');
+                if ($a instanceof \Nook\Auth) {
+                    $a->ensureSessionStarted();
+                    return;
+                }
+            } catch (\Throwable $e) {
+                // fall through
+            }
+        }
+        session_start();
+    }
+}
+
 if (!function_exists('csrfToken')) {
     function csrfToken(): string
     {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
+        ensure_session();
         if (empty($_SESSION['csrf_token'])) {
             $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
         }
@@ -49,9 +70,7 @@ if (!function_exists('csrfToken')) {
 if (!function_exists('csrfCheck')) {
     function csrfCheck(string $token): bool
     {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
+        ensure_session();
         $expected = $_SESSION['csrf_token'] ?? '';
         if (!$token || !$expected || !hash_equals($expected, $token)) {
             return false;
@@ -71,9 +90,7 @@ if (!function_exists('redirect')) {
 if (!function_exists('flash')) {
     function flash(string $key = 'message', ?string $value = null): ?string
     {
-        if (session_status() === PHP_SESSION_NONE) {
-            session_start();
-        }
+        ensure_session();
         if ($value !== null) {
             $_SESSION['flash'][$key] = $value;
             return null;
